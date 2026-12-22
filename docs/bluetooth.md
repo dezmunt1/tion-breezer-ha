@@ -8,15 +8,17 @@ The pairing recovery and Linux diagnostics below are adapted from **Igor Tkachen
 
 ## Pair through Home Assistant on Linux
 
-On Linux with a local BlueZ adapter and no existing agent, if Home Assistant reports `AuthenticationFailed` and the BlueZ log shows `No agent available`, run this command on the host with the Bluetooth adapter.
+If Home Assistant reports `AuthenticationFailed` and BlueZ logs `No agent available`, start a temporary agent on the Linux host with the local Bluetooth adapter.
 
 ```sh
 bluetoothctl --agent DisplayYesNo
 ```
 
-Wait for `Agent registered` and leave the terminal open. In Home Assistant, select **Need pair**, put the breezer in pairing mode and submit the form. Only confirm prompts for your breezer. Enter `quit` in the terminal when done.
+1. Wait for `Agent registered` and leave the terminal open.
+2. In Home Assistant, select **Need device pairing?**, put the breezer in pairing mode and submit the form.
+3. Confirm only prompts for your breezer. Enter `quit` in the terminal when done.
 
-If the breezer is already paired with this adapter, clear **Need pair**. No terminal is needed.
+If the breezer is already paired with this adapter, clear **Need device pairing?**. You can skip the terminal steps.
 
 ## Setup fails or readings stop after pairing
 
