@@ -1,7 +1,7 @@
 import binascii
 from itertools import product
-import logging
 from random import randrange
+
 import pytest
 
 from tion_btle.light_family import TionLiteFamily
@@ -10,15 +10,13 @@ from tion_btle.light_family import TionLiteFamily
 def lite_packets(identical=False):
     """Build a synthetic Lite response and split it into BLE notifications."""
     frame = bytearray(range(71))
-    frame[:6] = bytes.fromhex("0048003a3112")
+    frame[:6] = bytes.fromhex("49003a003112")
     if identical:
         frame[38:57] = frame[19:38]
-    crc = next(
-        value for value in range(0x10000)
-        if binascii.crc_hqx(frame[1:] + value.to_bytes(2, "big"), 0xFFFF) == 0
-    )
-    frame.extend(crc.to_bytes(2, "big"))
-    return TionLiteFamily(mac="").split_command(frame), frame[14:-2]
+    frame.extend(binascii.crc_hqx(frame, 0xFFFF).to_bytes(2, "big"))
+    # split_command consumes the leading packet marker.
+    packets = TionLiteFamily(mac="").split_command(bytearray([0]) + frame)
+    return packets, frame[14:-2]
 
 
 def collect_lite(stream):
@@ -36,7 +34,6 @@ def test_collect_lite_repeated_fragments(identical, counts):
 
 
 def test_collect_lite_rejects_ambiguous_or_corrupt_fragments():
-    logging.getLogger("tion_btle.light_family").setLevel(logging.ERROR)
     parts, _ = lite_packets()
     first, middle, other, last = parts
 
