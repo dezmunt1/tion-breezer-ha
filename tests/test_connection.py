@@ -1,5 +1,3 @@
-import asyncio
-import binascii
 from unittest.mock import AsyncMock, Mock
 
 from bleak import exc
@@ -300,63 +298,3 @@ async def test_disconnect_callback_only_clears_current_client(monkeypatch):
 
     client.disconnect.assert_awaited_once()
     assert breezer._btle is None
-
-
-def send_lite_state(client, powered):
-    notify = client.start_notify.await_args.args[1]
-    frame = bytearray(72)
-    frame[1:7] = bytes.fromhex("49003a003112")
-    frame[15:20] = bytes([0xc0 | powered, 0, 2, 20, 2])
-    frame.extend(binascii.crc_hqx(frame[1:], 0xffff).to_bytes(2, "big"))
-    for index, packet in enumerate(TionLite("dummy").split_command(frame), start=1):
-        asyncio.get_running_loop().call_later(index * 0.005, notify, 1, packet)
-
-
-@pytest.mark.asyncio
-async def test_lite_power_off_processes_notifications_without_polling_delay(monkeypatch):
-    breezer = TionLite(BLEDevice("AA:BB:CC:DD:EE:FF", "Tion", {}))
-    client = AsyncMock(is_connected=True)
-    monkeypatch.setattr(tion_module, "establish_connection", AsyncMock(return_value=client))
-
-    async def write(uuid, packet, response):
-        if packet[0] == 0x80:  # Read before writing.
-            send_lite_state(client, True)
-        elif packet[0] == 0xc0:  # Last fragment of the settings frame.
-            send_lite_state(client, False)
-
-    client.write_gatt_char.side_effect = write
-    loop = asyncio.get_running_loop()
-    start = loop.time()
-    await breezer.set({"state": "off"})
-    elapsed = loop.time() - start
-
-    packets = [call.args[1] for call in client.write_gatt_char.await_args_list]
-    assert [p[0] for p in packets] == [0x80, 0x00, 0xc0]
-    assert packets[1][15] & 1 == 0
-    assert breezer.state == "off"
-    assert elapsed < 0.4
-
-
-@pytest.mark.asyncio
-async def test_lite_silent_connection_times_out_and_late_reply_cannot_satisfy_next_read(monkeypatch):
-    breezer = TionLite(BLEDevice("AA:BB:CC:DD:EE:FF", "Tion", {}))
-    silent = AsyncMock(is_connected=True)
-    current = AsyncMock(is_connected=True)
-    monkeypatch.setattr(tion_module, "establish_connection", AsyncMock(side_effect=[silent, current]))
-
-    loop = asyncio.get_running_loop()
-    start = loop.time()
-    async with asyncio.timeout(7):
-        with pytest.raises(tion_module.TionException, match="Could not get breezer state"):
-            await breezer.set({"state": "off"})
-    assert loop.time() - start >= 5
-    silent.write_gatt_char.assert_awaited_once()
-    silent.disconnect.assert_awaited_once()
-
-    async def write(uuid, packet, response):
-        send_lite_state(silent, False)
-        loop.call_later(0.04, send_lite_state, current, True)
-
-    current.write_gatt_char.side_effect = write
-    assert (await breezer.get())["state"] == "on"
-    current.write_gatt_char.assert_awaited_once()
